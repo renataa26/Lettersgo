@@ -1,0 +1,6 @@
+<h2>{{ __('Umpan Balik') }}</h2><p class="text-muted">{{ __('Saran, kritik, dan laporan masalah dari pengguna.') }}</p>
+<form method="POST" action="{{ route('umpan.kirim') }}" enctype="multipart/form-data" class="lg-card mb-3">@csrf
+<label>Jenis umpan balik<select class="lg-f" name="type"><option value="saran">Saran fitur</option><option value="kritik">Kritik</option><option value="teknis">Masalah teknis</option><option value="pengalaman">Pengalaman pengguna</option></select></label>
+<label>Judul<input class="lg-f" name="title" required maxlength="120"></label><label>Deskripsi atau pesan<textarea class="lg-f" name="message" rows="5" required maxlength="3000"></textarea></label>
+<label>Lampiran tangkapan layar (opsional)<input class="lg-f" type="file" name="attachment" accept="image/*"></label><button class="lg-k">{{ __('Kirim') }}</button></form>
+<div class="lg-card"><h3>Umpan balik yang pernah kamu kirim</h3>@forelse($mine as $f)<div class="border-bottom py-2">#{{ $f->id }} · {{ $f->title }} <span class="badge text-bg-secondary">{{ $f->status }}</span><br><small class="text-muted">{{ $f->created_at->format('d/m/Y') }}</small></div>@empty<p class="mb-0">Belum ada.</p>@endforelse</div>

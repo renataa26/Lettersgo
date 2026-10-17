@@ -1,0 +1,6 @@
+<h2>{{ __('Notifikasi') }}</h2><p class="text-muted">{{ __('Pengaturan pemberitahuan aktivitas dan artikel baru.') }}</p>
+<form method="POST" action="{{ route('pengaturan.simpan') }}">@csrf @method('PUT')<input type="hidden" name="section" value="notifikasi">
+<div class="lg-card mb-3">@foreach(['like'=>'Like pada artikel dan komentar','comment'=>'Komentar dan balasan','follow'=>'Pengikut baru','new_article'=>'Artikel baru dari penulis yang diikuti','subscription'=>'Langganan dan status pembayaran','web'=>'Notifikasi di website (semua jenis)','email'=>'Notifikasi lewat email'] as $k=>$t)
+<div class="form-check form-switch py-1"><input class="form-check-input" type="checkbox" name="{{ $k }}" value="1" id="n{{ $k }}" @checked($u->setting('notifikasi.'.$k,$k!=='email'))><label class="form-check-label" for="n{{ $k }}">{{ $t }}</label></div>@endforeach</div>
+<div class="d-flex gap-2 flex-wrap"><button class="lg-k">{{ __('Simpan') }}</button><button class="lg-o" name="all" value="1">{{ __('Aktifkan Semua') }}</button><button class="lg-o" name="all" value="0">{{ __('Nonaktifkan Semua') }}</button></div></form>
+<p class="small text-muted mt-3">Notifikasi website sudah berfungsi. Pengiriman email baru aktif setelah SMTP dikonfigurasi di server, dan notifikasi perangkat (push) belum tersedia.</p>
