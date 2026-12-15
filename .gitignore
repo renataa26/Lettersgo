@@ -22,3 +22,18 @@
 Homestead.json
 Homestead.yaml
 Thumbs.db
+# Environment dan konfigurasi rahasia
+.env.*
+!.env.example
+
+# Database backup
+*.sql
+*.sqlite
+*.sqlite3
+
+# Log dan cache
+/storage/logs/*
+/storage/framework/cache/*
+/storage/framework/sessions/*
+/storage/framework/views/**.backup
+*.backup

@@ -1,8 +1,8 @@
-<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Kwitansi #{{ $p->id }}</title>
-<style>body{font:15px/1.6 system-ui,sans-serif;max-width:520px;margin:40px auto;padding:0 16px;color:#1b1b1b}h1{font:700 22px Georgia,serif;color:#493512}table{width:100%;border-collapse:collapse}td{padding:6px 0;border-bottom:1px solid #ddd}@media print{button{display:none}}</style></head><body>
-<h1>Lettersgo: Kwitansi Pembayaran</h1><table>
-<tr><td>Nomor</td><td>#{{ $p->id }}</td></tr><tr><td>Tanggal</td><td>{{ $p->created_at->format('d/m/Y') }}</td></tr>
-<tr><td>Nama</td><td>{{ $p->user->name }} (&#64;{{ $p->user->username }})</td></tr><tr><td>Layanan</td><td>Langganan Plus 1 bulan</td></tr>
-<tr><td>Metode</td><td>{{ $p->method }}</td></tr><tr><td>Jumlah</td><td><b>Rp{{ number_format($p->amount,0,',','.') }}</b></td></tr>
-<tr><td>Status</td><td>{{ $p->label() }} ({{ $p->reviewed_at?->format('d/m/Y') }})</td></tr></table>
-<p><button onclick="print()">Cetak</button></p></body></html>
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ __('Kwitansi #') }}{{ $p->id }}</title>
+<style>body{font:15px/1.6 system-ui,sans-serif;max-width:620px;margin:40px auto;padding:24px 16px;background:#fff8e2;color:#5e442e}.receipt-card{padding:28px;border:1px solid #5e442e;border-radius:18px;background:#fff}h1{font:700 22px Georgia,serif;color:#5e442e;margin:0 0 18px}table{width:100%;border-collapse:collapse}td{padding:8px 0;border-bottom:1px solid #ffefb9}td:first-child{width:28%}button{border:0;border-radius:10px;padding:10px 18px;background:#bcd1de;color:#5e442e;font:inherit;cursor:pointer}.receipt-actions{margin:18px 0 0}@media(max-width:520px){body{margin:16px auto;padding:12px}.receipt-card{padding:20px 16px}td:first-child{width:34%}}@media print{body{max-width:none;margin:0;padding:0;background:#fff}.receipt-card{break-inside:avoid}button{display:none}}</style></head><body>
+<main class="receipt-card"><h1>{{ __('Lettersgo: Kwitansi Pembayaran') }}</h1><table>
+<tr><td>{{ __('Nomor') }}</td><td>#{{ $p->id }}</td></tr><tr><td>{{ __('Tanggal') }}</td><td>{{ $p->created_at->format('d/m/Y') }}</td></tr>
+<tr><td>{{ __('Nama') }}</td><td>{{ $p->user->name }} (&#64;{{ $p->user->username }})</td></tr><tr><td>{{ __('Layanan') }}</td><td>{{ __('Langganan Plus 1 bulan') }}</td></tr>
+<tr><td>{{ __('Metode') }}</td><td>{{ $p->method }}@if($p->payment_type) ({{ str_replace('_',' ',$p->payment_type) }})@endif</td></tr>@if($p->order_id)<tr><td>{{ __('Order ID') }}</td><td>{{ $p->order_id }}</td></tr>@endif<tr><td>Jumlah</td><td><b>Rp{{ number_format($p->amount,0,',','.') }}</b></td></tr>
+<tr><td>{{ __('Status') }}</td><td>{{ $p->label() }} ({{ $p->reviewed_at?->format('d/m/Y') }})</td></tr></table>
+<p class="receipt-actions"><button onclick="print()">{{ __('Cetak') }}</button></p></main></body></html>

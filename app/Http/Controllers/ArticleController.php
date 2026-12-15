@@ -1,61 +1,409 @@
 <?php
+
 namespace App\Http\Controllers;
-use App\Models\{Activity,Article,Read};
+
+use App\Models\Activity;
+use App\Models\Article;
+use App\Models\Read;
+use App\Support\AutoModerator;
+use App\Support\Recommender;
 use App\Support\Sanitizer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
-class ArticleController extends Controller {
- private function own(Article $a): void { abort_unless(auth()->id()===$a->user_id||auth()->user()->isAdmin(),403); }
- public function show(Article $article){
-  $u=auth()->user(); abort_unless($article->canView($u),404); $article->load('user');
-  $owner=$u&&$u->id===$article->user_id;
-  $locked=$article->access==='premium'&&!($owner||($u&&($u->isAdmin()||$u->hasPlus())));
-  if(!session()->has("v{$article->id}")){ $article->increment('views_count'); session(["v{$article->id}"=>1]); }
-  if($u&&!$owner){ Read::firstOrCreate(['user_id'=>$u->id,'article_id'=>$article->id])->touch(); }
-  return view('article.show',[
-   'article'=>$article,'locked'=>$locked,'owner'=>$owner,
-   'liked'=>$u?$u->likes()->whereKey($article->id)->exists():false,'saved'=>$u?$u->saves()->whereKey($article->id)->exists():false,
-   'following'=>$u?$u->following()->whereKey($article->user_id)->exists():false,
-   'comments'=>$article->comments()->whereNull('hidden_at')->where('is_feedback',false)->whereNull('parent_id')->with(['user','replies.user'])->latest()->get(),
-   'feedback'=>$owner?$article->comments()->where('is_feedback',true)->with('user')->latest()->get():collect(),
-   'likes'=>$article->likers()->count(),'readers'=>$article->views_count,
-   'more'=>Article::visibleTo($u)->where('articles.user_id',$article->user_id)->where('articles.id','!=',$article->id)->latest('articles.id')->take(3)->get()]); }
- public function create(){ return view('article.form',['article'=>new Article,'cats'=>config('lettersgo.categories')]); }
- public function edit(Article $article){ $this->own($article); return view('article.form',['article'=>$article,'cats'=>config('lettersgo.categories')]); }
- public function store(Request $r){ return $this->persist($r,new Article); }
- public function update(Request $r,Article $article){ $this->own($article); return $this->persist($r,$article); }
- private function persist(Request $r,Article $a){
-  $d=$r->validate(['title'=>'required|max:150','subtitle'=>'nullable|max:250','body'=>'required','category'=>['required',Rule::in(config('lettersgo.categories'))],
-   'tags'=>'nullable|max:200','access'=>'required|in:public,premium','aksi'=>'required|in:draft,publish,schedule',
-   'publish_at'=>'required_if:aksi,schedule|nullable|date|after:now','cover'=>'nullable|image|max:2048']);
-  $body=Sanitizer::clean($d['body']);
-  if(trim(strip_tags($body,'<img>'))==='') return back()->withErrors(['body'=>'Isi tulisan masih kosong'])->withInput();
-  $a->fill(['title'=>$d['title'],'subtitle'=>$d['subtitle']??null,'body'=>$body,'category'=>$d['category'],'access'=>$d['access'],'comments_on'=>$r->boolean('comments_on'),
-   'tags'=>collect(explode(',',$d['tags']??''))->map(fn($t)=>trim($t))->filter()->take(5)->values()->all(),
-   'status'=>['draft'=>'draft','publish'=>'published','schedule'=>'scheduled'][$d['aksi']],
-   'publish_at'=>$d['aksi']==='schedule'?$d['publish_at']:null,
-   'reading_time'=>max(1,(int)ceil(count(preg_split('/\s+/u',trim(strip_tags($body)),-1,PREG_SPLIT_NO_EMPTY))/200))]);
-  $a->user_id??=auth()->id();
-  if($r->hasFile('cover')){ if($a->cover) Storage::disk('public')->delete($a->cover); $a->cover=$r->file('cover')->store('covers','public'); }
-  $a->save();
-  if($a->status==='published'&&!$a->notified){ foreach($a->user->followers()->get()->filter(fn($f)=>$f->wants('new_article'))->pluck('id') as $fid) Activity::create(['user_id'=>$fid,'actor_id'=>$a->user_id,'type'=>'new_article','article_id'=>$a->id]);
-   $a->update(['notified'=>true]); }
-  return $a->isLive()?redirect()->route('artikel',$a)->with('ok','Artikel diterbitkan'):redirect()->route('profil.show',$a->user)->with('ok',$a->status==='scheduled'?'Artikel dijadwalkan':'Draf disimpan'); }
- public function autosave(Request $r){
-  $d=$r->validate(['id'=>'nullable|integer','title'=>'nullable|max:150','subtitle'=>'nullable|max:250','body'=>'nullable|string']);
-  $a=!empty($d['id'])?Article::findOrFail($d['id']):new Article(['user_id'=>auth()->id(),'category'=>config('lettersgo.categories')[0],'status'=>'draft']);
-  abort_unless($a->user_id===auth()->id(),403); abort_if($a->exists&&$a->status!=='draft',409);
-  $a->fill(['title'=>$d['title']?:'Tanpa judul','subtitle'=>$d['subtitle']??null,'body'=>Sanitizer::clean($d['body']??'')])->save();
-  return ['id'=>$a->id,'at'=>now()->format('H:i')]; }
- public function destroy(Article $article){ $this->own($article); if($article->cover) Storage::disk('public')->delete($article->cover); $article->delete();
-  return redirect()->route('profil')->with('ok','Artikel dihapus'); }
- public function like(Article $article){ abort_unless($article->canView(auth()->user()),404);
-  $r=auth()->user()->likes()->toggle($article->id); if(!empty($r['attached'])) Activity::send($article->user_id,'like',$article->id); return back(); }
- public function bookmark(Article $article){ abort_unless($article->canView(auth()->user()),404); auth()->user()->saves()->toggle($article->id); return back(); }
- public function pin(Article $article){ abort_unless(auth()->id()===$article->user_id,403);
-  if(!$article->pinned&&auth()->user()->articles()->where('pinned',true)->count()>=3) return back()->withErrors(['pin'=>'Maksimal 3 artikel disematkan']);
-  $article->update(['pinned'=>!$article->pinned]); return back(); }
- public function progress(Request $r,Article $article){ $p=min(100,max(0,(int)$r->progress));
-  $rd=Read::where(['user_id'=>auth()->id(),'article_id'=>$article->id])->first(); if($rd&&$p>$rd->progress) $rd->update(['progress'=>$p]); return response()->noContent(); }
+
+/**
+ * Mengelola artikel LETTERSGO, mulai dari pembuatan hingga interaksi pembaca.
+ */
+class ArticleController extends Controller
+{
+    /**
+     * Memastikan pengguna yang sedang login adalah pemilik artikel.
+     */
+    private function ensureOwner(Article $article): void
+    {
+        $user = auth()->user();
+
+        abort_unless(
+            $user && $user->id === $article->user_id,
+            403
+        );
+    }
+
+    /**
+     * Menampilkan detail artikel beserta informasi interaksi pembaca.
+     */
+    public function show(Article $article)
+    {
+        $user = auth()->user();
+
+        // Artikel yang tidak boleh dilihat pengguna akan menghasilkan 404.
+        abort_unless($article->canView($user), 404);
+
+        // Ambil data penulis agar tidak perlu query tambahan di halaman Blade.
+        $article->load('user');
+
+        $isOwner = $user && $user->id === $article->user_id;
+        $isPremiumLocked = $article->access === 'premium'
+            && !(
+                $isOwner
+                || ($user && $user->hasPlus())
+            );
+
+        // Tambahkan jumlah tayangan satu kali per sesi untuk artikel ini.
+        $viewSessionKey = "v{$article->id}";
+
+        if (!session()->has($viewSessionKey)) {
+            $article->increment('views_count');
+            session([$viewSessionKey => 1]);
+        }
+
+        // Simpan atau perbarui riwayat baca jika pembacanya bukan pemilik artikel.
+        if ($user && !$isOwner) {
+            $read = Read::firstOrCreate([
+                'user_id' => $user->id,
+                'article_id' => $article->id,
+            ]);
+            $read->touch();
+
+            // Sinyal minat: pertama kali membuka artikel ini.
+            if ($read->wasRecentlyCreated) {
+                Recommender::track($user, 'open', $article);
+            }
+        }
+
+        return view('article.show', [
+            'article' => $article,
+            'locked' => $isPremiumLocked,
+            'owner' => $isOwner,
+
+            // Periksa apakah pengguna menyukai, menyimpan, atau mengikuti penulis.
+            'liked' => $user
+                ? $user->likes()->whereKey($article->id)->exists()
+                : false,
+            'saved' => $user
+                ? $user->saves()->whereKey($article->id)->exists()
+                : false,
+            'following' => $user
+                ? $user->following()->whereKey($article->user_id)->exists()
+                : false,
+
+            // Tampilkan komentar utama dan balasannya yang tidak disembunyikan.
+            'comments' => $article->comments()
+                ->whereNull('hidden_at')
+                ->where('is_feedback', false)
+                ->whereNull('parent_id')
+                ->with(['user', 'replies.user'])
+                ->latest()
+                ->get(),
+
+            // Umpan balik khusus hanya ditampilkan kepada pemilik artikel.
+            'feedback' => $isOwner
+                ? $article->comments()
+                    ->where('is_feedback', true)
+                    ->with('user')
+                    ->latest()
+                    ->get()
+                : collect(),
+
+            'commentCount' => $article->comments()->whereNull('hidden_at')->where('is_feedback', false)->count(),
+            'likes' => $article->likers()->count(),
+            'readers' => $article->views_count,
+
+            // Rekomendasikan maksimal tiga artikel lain dari penulis yang sama.
+            'more' => Article::visibleTo($user)
+                ->where('articles.user_id', $article->user_id)
+                ->where('articles.id', '!=', $article->id)
+                ->latest('articles.id')
+                ->take(3)
+                ->get(),
+        ]);
+    }
+
+    /** Menampilkan formulir untuk membuat artikel baru. */
+    public function create()
+    {
+        return view('article.form', [
+            'article' => new Article(),
+            'cats' => config('lettersgo.categories'),
+        ]);
+    }
+
+    /** Menampilkan formulir edit setelah hak akses pemilik diperiksa. */
+    public function edit(Article $article)
+    {
+        $this->ensureOwner($article);
+
+        return view('article.form', [
+            'article' => $article,
+            'cats' => config('lettersgo.categories'),
+        ]);
+    }
+
+    /** Menyimpan artikel baru. */
+    public function store(Request $request)
+    {
+        return $this->saveArticle($request, new Article());
+    }
+
+    /** Memperbarui artikel yang sudah ada. */
+    public function update(Request $request, Article $article)
+    {
+        $this->ensureOwner($article);
+
+        return $this->saveArticle($request, $article);
+    }
+
+    /**
+     * Memvalidasi, membersihkan, dan menyimpan data artikel.
+     * Method ini dipakai bersama oleh store() dan update().
+     */
+    private function saveArticle(Request $request, Article $article)
+    {
+        $data = $request->validate([
+            'title' => 'required|max:150',
+            'subtitle' => 'nullable|max:250',
+            'body' => 'required',
+            'category' => [
+                'required',
+                Rule::in(config('lettersgo.categories')),
+            ],
+            'tags' => 'nullable|max:2000',
+            'access' => 'required|in:public,premium',
+            'aksi' => 'required|in:draft,publish,schedule',
+            'publish_at' => 'required_if:aksi,schedule|nullable|date|after:now',
+            'cover' => 'nullable|image|max:5120',
+            'remove_cover' => 'nullable|boolean',
+        ]);
+
+        // Bersihkan HTML untuk mengurangi risiko konten berbahaya.
+        $cleanBody = Sanitizer::clean($data['body']);
+
+        // Tolak artikel yang tidak memiliki teks maupun gambar.
+        if (trim(strip_tags($cleanBody, '<img>')) === '') {
+            return back()
+                ->withErrors(['body' => __('Isi tulisan masih kosong')])
+                ->withInput();
+        }
+
+        // Tag dipisahkan spasi (koma juga diterima), tanpa batas jumlah.
+        $tags = collect(preg_split('/[\s,]+/u', (string)($data['tags'] ?? ''), -1, PREG_SPLIT_NO_EMPTY))
+            ->map(fn ($tag) => mb_substr(ltrim($tag, '#'), 0, 40))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $statusByAction = [
+            'draft' => 'draft',
+            'publish' => 'published',
+            'schedule' => 'scheduled',
+        ];
+
+        // Hitung perkiraan waktu baca dengan asumsi 200 kata per menit.
+        $wordCount = count(preg_split(
+            '/\s+/u',
+            trim(strip_tags($cleanBody)),
+            -1,
+            PREG_SPLIT_NO_EMPTY
+        ));
+
+        $article->fill([
+            'title' => $data['title'],
+            'subtitle' => $data['subtitle'] ?? null,
+            'body' => $cleanBody,
+            'category' => $data['category'],
+            'access' => $data['access'],
+            'comments_on' => $request->boolean('comments_on'),
+            'tags' => $tags,
+            'status' => $statusByAction[$data['aksi']],
+            'publish_at' => $data['aksi'] === 'schedule'
+                ? $data['publish_at']
+                : null,
+            'reading_time' => max(1, (int) ceil($wordCount / 200)),
+        ]);
+
+        // Artikel baru dimiliki oleh pengguna yang sedang login.
+        $article->user_id ??= auth()->id();
+
+        // Jika cover baru diunggah, hapus cover lama lalu simpan cover baru.
+        if ($request->hasFile('cover')) {
+            if ($article->cover) {
+                Storage::disk('public')->delete($article->cover);
+            }
+
+            $article->cover = $request->file('cover')->store('covers', 'public');
+        } elseif ($request->boolean('remove_cover') && $article->cover) {
+            Storage::disk('public')->delete($article->cover);
+            $article->cover = null;
+        }
+
+        $article->save();
+
+        // Moderasi otomatis: pindai isi; sembunyikan bila jelas berbahaya/spam, pulihkan bila sudah bersih.
+        $hiddenMsg = AutoModerator::reviewArticle($article);
+        $article->refresh();
+
+        // Kirim notifikasi kepada pengikut ketika artikel pertama kali diterbitkan.
+        if ($article->status === 'published' && !$article->notified && $article->hidden_at === null) {
+            $followerIds = $article->user
+                ->followers()
+                ->get()
+                ->filter(fn ($follower) => $follower->wants('new_article'))
+                ->pluck('id');
+
+            foreach ($followerIds as $followerId) {
+                Activity::create([
+                    'user_id' => $followerId,
+                    'actor_id' => $article->user_id,
+                    'type' => 'new_article',
+                    'article_id' => $article->id,
+                ]);
+            }
+
+            $article->update(['notified' => true]);
+        }
+
+        // Arahkan ke halaman artikel jika sudah terbit, selain itu ke profil penulis.
+        if ($article->isLive()) {
+            return redirect()
+                ->route('artikel', $article)
+                ->with('ok', __('Artikel diterbitkan'));
+        }
+
+        $message = $hiddenMsg ?: ($article->status === 'scheduled'
+            ? __('Artikel dijadwalkan')
+            : __('Draf disimpan'));
+
+        return redirect()
+            ->route('profil.show', $article->user)
+            ->with('ok', $message);
+    }
+
+    /**
+     * Menyimpan draf otomatis ketika pengguna sedang menulis artikel.
+     */
+    public function autosave(Request $request)
+    {
+        $data = $request->validate([
+            'id' => 'nullable|integer',
+            'title' => 'nullable|max:150',
+            'subtitle' => 'nullable|max:250',
+            'body' => 'nullable|string',
+            'cover' => 'nullable|image|max:5120',
+            'remove_cover' => 'nullable|boolean',
+        ]);
+
+        // Jika ID tersedia, cari draf lama. Jika tidak, buat draf baru.
+        $article = !empty($data['id'])
+            ? Article::findOrFail($data['id'])
+            : new Article([
+                'user_id' => auth()->id(),
+                'category' => config('lettersgo.categories')[0],
+                'status' => 'draft',
+            ]);
+
+        // Pengguna hanya boleh autosave draf miliknya sendiri.
+        abort_unless($article->user_id === auth()->id(), 403);
+        abort_if($article->exists && $article->status !== 'draft', 409);
+
+        $article->fill([
+            'title' => $data['title'] ?: 'Tanpa judul',
+            'subtitle' => $data['subtitle'] ?? null,
+            'body' => Sanitizer::clean($data['body'] ?? ''),
+        ]);
+
+        // Sampul ikut tersimpan saat autosave, sehingga tidak hilang bila draf dibuka ulang.
+        if ($request->hasFile('cover')) {
+            if ($article->cover) {
+                Storage::disk('public')->delete($article->cover);
+            }
+
+            $article->cover = $request->file('cover')->store('covers', 'public');
+        } elseif ($request->boolean('remove_cover') && $article->cover) {
+            Storage::disk('public')->delete($article->cover);
+            $article->cover = null;
+        }
+
+        $article->save();
+
+        return [
+            'id' => $article->id,
+            'at' => now()->format('H:i'),
+            'cover_url' => $article->coverUrl(),
+        ];
+    }
+
+    /** Menghapus artikel milik pengguna. */
+    public function destroy(Article $article)
+    {
+        $this->ensureOwner($article);
+
+        // Hapus berkas cover dari penyimpanan publik jika tersedia.
+        if ($article->cover) {
+            Storage::disk('public')->delete($article->cover);
+        }
+
+        $article->delete();
+
+        return redirect()
+            ->route('profil')
+            ->with('ok', __('Artikel dihapus'));
+    }
+
+    /** Menambahkan atau membatalkan tanda suka pada artikel. */
+    public function like(Article $article)
+    {
+        $user = auth()->user();
+
+        abort_unless($article->canView($user), 404);
+
+        $result = $user->likes()->toggle($article->id);
+
+        // Buat aktivitas hanya ketika like baru ditambahkan.
+        if (!empty($result['attached'])) {
+            Activity::send($article->user_id, 'like', $article->id);
+        }
+
+        // Sinyal minat: suka menaikkan skor topik, batal suka menurunkannya.
+        Recommender::track($user, !empty($result['attached']) ? 'like' : 'unlike', $article);
+
+        return back();
+    }
+
+    /** Menambahkan atau membatalkan artikel dari daftar tersimpan. */
+    public function bookmark(Article $article)
+    {
+        $user = auth()->user();
+
+        abort_unless($article->canView($user), 404);
+
+        $result = $user->saves()->toggle($article->id);
+
+        Recommender::track($user, !empty($result['attached']) ? 'save' : 'unsave', $article);
+
+        return back();
+    }
+
+    /** Menyematkan atau melepas sematan artikel milik pengguna. */
+    public function pin(Article $article)
+    {
+        $user = auth()->user();
+
+        abort_unless($user && $user->id === $article->user_id, 403);
+
+        // Batasi maksimal tiga artikel yang disematkan oleh satu pengguna.
+        if (
+            !$article->pinned
+            && $user->articles()->where('pinned', true)->count() >= 3
+        ) {
+            return back()->withErrors([
+                'pin' => __('Maksimal 3 artikel disematkan'),
+            ]);
+        }
+
+        $article->update(['pinned' => !$article->pinned]);
+
+        return back();
+    }
 }

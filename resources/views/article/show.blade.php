@@ -1,39 +1,70 @@
 @extends('layouts.app')
 @section('title',$article->title)
+@section('bodyclass','lg-reading')
 @section('main')
-<span class="lg-pill">{{ $article->category }}</span>
-@if($article->hidden_at)<span class="lg-pill" style="background:#fde2e2;color:#7f1d1d">Disembunyikan moderator</span>@endif
-<h1 class="mt-2">{{ $article->title }}</h1><p style="font:18px Georgia,serif">{{ $article->subtitle }}</p>
-<div class="d-flex gap-3 align-items-center flex-wrap"><a href="{{ route('profil.show',$article->user) }}" class="d-flex gap-2 align-items-center text-reset text-decoration-none fw-bold">@include('partials.avatar',['u'=>$article->user]){{ $article->user->name }}</a>
-@auth @unless($owner)<form method="POST" action="{{ route('ikuti',$article->user) }}">@csrf<button class="lg-o">{{ $following?'Mengikuti':'Ikuti' }}</button></form>@endunless @endauth
-<span class="lg-meta"><span>{{ $article->reading_time }} menit baca</span><span>{{ number_format($readers,0,',','.') }} pembaca</span><span>{{ $likes }} suka</span></span></div>
-@if($article->coverUrl())<img class="my-3 rounded" style="max-width:100%;max-height:340px" src="{{ $article->coverUrl() }}" alt="">@endif
+<div class="lg-crumb"><a href="{{ route('home') }}">&lsaquo; {{ __('Beranda') }}</a><span>/</span><b>{{ __($article->category) }}</b></div>
+<article class="lg-acard lg-article">
+<div class="lg-arttop"><span class="lg-cat">{{ __($article->category) }}</span>
+@if(auth()->user()?->setting('bahasa.translate_link',false))<div class="lg-tr notranslate" translate="no" id="lgTr" data-lang="{{ app()->getLocale() }}"><span id="lgTrLbl">{{ __('Terjemahkan') }}</span><button type="button" class="lg-sw" id="lgTrSw" role="switch" aria-checked="false" aria-labelledby="lgTrLbl"><i></i></button></div>@endif</div>
+@if($article->hidden_at)<span class="lg-pill err">{{ __('Disembunyikan sementara oleh sistem') }}</span>@endif
+<h1>{{ $article->title }}</h1>@if($article->subtitle)<p class="lg-subtitle">{{ $article->subtitle }}</p>@endif
+@if($article->coverUrl())<div class="lg-acover"><img src="{{ $article->coverUrl() }}" alt=""></div>@endif
+<div class="lg-ameta"><a href="{{ route('profil.show',$article->user) }}" class="au">@include('partials.avatar',['u'=>$article->user])<span>{{ $article->user->name }}<small>{{ $article->reading_time }} {{ __('menit baca') }}</small></span></a>
+@auth @unless($owner)<form method="POST" action="{{ route('ikuti',$article->user) }}">@csrf<button class="lg-o">{{ $following?__('Mengikuti'):__('Ikuti') }}</button></form>@endunless @endauth
+<span class="st">{{ number_format($readers,0,',','.') }} {{ __('pembaca') }} &nbsp;&middot;&nbsp; {{ $likes }} {{ __('suka') }}</span></div>
 @if($locked)<div class="lg-lock lg-read my-3">{{ \Illuminate\Support\Str::limit(strip_tags($article->body),350) }}</div>
-<div class="lg-card" style="max-width:620px"><h3>Artikel khusus Plus</h3><p>Berlangganan Plus untuk membaca sampai habis dan mendukung penulis.</p><a class="lg-k" href="{{ route('langganan') }}">Lihat paket Plus</a></div>
-@else<div class="my-3 lg-read" id="isi">{!! $article->body !!}</div>@endif
-<div class="lg-row my-3">
+<div class="lg-card" style="max-width:620px"><h3>{{ __('Artikel khusus Plus') }}</h3><p>{{ __('Berlangganan Plus untuk membaca sampai habis dan mendukung penulis.') }}</p><a class="lg-k" href="{{ route('langganan') }}">{{ __('Lihat paket Plus') }}</a></div>
+@else<div class="lg-read" id="isi">{!! $article->body !!}</div>@endif
+<div class="lg-actions2">
+@guest<a class="lg-o lg-ico" href="{{ route('komentar.halaman',$article) }}">@include('partials.icon',['ic'=>'comment','sz'=>17]){{ __('Komentar') }} {{ $commentCount }}</a>@endguest
 @auth
-<form method="POST" action="{{ route('suka',$article) }}">@csrf<button class="lg-o">{{ $liked?'♥ Batal suka':'♡ Suka' }} {{ $likes }}</button></form>
-<form method="POST" action="{{ route('simpan',$article) }}">@csrf<button class="lg-o">{{ $saved?'Tersimpan':'Simpan' }}</button></form>
-<div class="dropdown"><button class="lg-o" data-bs-toggle="dropdown">+ Koleksi</button><div class="dropdown-menu">
-@forelse(auth()->user()->collections as $k)<form method="POST" action="{{ route('koleksi.toggle',[$k,$article]) }}">@csrf<button class="dropdown-item">{{ $k->name }}</button></form>@empty<span class="dropdown-item-text">Buat koleksi di halaman Bacaan</span>@endforelse</div></div>
+<form method="POST" action="{{ route('suka',$article) }}">@csrf<button class="lg-o lg-ico {{ $liked?'on':'' }}">@include('partials.icon',['ic'=>'heart','sz'=>17,'cl'=>$liked?'fill':'']){{ $liked?__('Batal suka'):__('Suka') }} {{ $likes }}</button></form>
+<a class="lg-o lg-ico" href="{{ route('komentar.halaman',$article) }}">@include('partials.icon',['ic'=>'comment','sz'=>17]){{ __('Komentar') }} {{ $commentCount }}</a>
+<form method="POST" action="{{ route('simpan',$article) }}">@csrf<button class="lg-o lg-ico {{ $saved?'on':'' }}">@include('partials.icon',['ic'=>'bookmark','sz'=>17,'cl'=>$saved?'fill':'']){{ $saved?__('Tersimpan'):__('Simpan') }}</button></form>
+<div class="dropdown"><button class="lg-o lg-ico" data-bs-toggle="dropdown">@include('partials.icon',['ic'=>'collection','sz'=>17]){{ __('Koleksi') }}</button><div class="dropdown-menu lg-pop">
+@forelse(auth()->user()->collections as $k)<form method="POST" action="{{ route('koleksi.toggle',[$k,$article]) }}">@csrf<button class="dropdown-item">{{ $k->name }}</button></form>@empty<span class="dropdown-item-text">{{ __('Buat koleksi di halaman Bacaan') }}</span>@endforelse</div></div>
 @endauth
-<button class="lg-o" onclick="navigator.clipboard.writeText(location.href);this.textContent='Tautan disalin'">Salin tautan</button>
-<a class="lg-o" target="_blank" rel="noopener" href="https://wa.me/?text={{ urlencode($article->title.' '.url()->current()) }}">Bagikan</a>
-@if(auth()->user()?->setting('bahasa.translate_link',false))<a class="lg-o" target="_blank" rel="noopener" href="https://translate.google.com/translate?sl=auto&tl={{ app()->getLocale() }}&u={{ urlencode(url()->current()) }}">Terjemahkan</a>@endif
-@if($owner||auth()->user()?->isAdmin())<a class="lg-o" href="{{ route('artikel.edit',$article) }}">Edit</a>@endif
-@include('partials.report',['type'=>'artikel','id'=>$article->id])</div>
-@if($more->count())<h3>Artikel lain dari {{ $article->user->name }}</h3>@foreach($more as $a)@include('partials.card',['a'=>$a])@endforeach @endif
+<button class="lg-o lg-ico" data-copied="{{ __('Tautan disalin') }}" onclick="navigator.clipboard.writeText(location.href);this.querySelector('.lbl').textContent=this.dataset.copied">@include('partials.icon',['ic'=>'link','sz'=>17])<span class="lbl">{{ __('Salin tautan') }}</span></button>
+<button type="button" class="lg-o lg-ico" data-share="{{ url()->current() }}" data-title="{{ $article->title }}" data-copied="{{ __('Tautan disalin') }}">@include('partials.icon',['ic'=>'share','sz'=>17]){{ __('Bagikan') }}</button>
+@if($owner)<a class="lg-o lg-ico" href="{{ route('artikel.edit',$article) }}">@include('partials.icon',['ic'=>'edit','sz'=>17]){{ __('Edit') }}</a>@endif
+</div>
+<div class="lg-reportline">@auth @unless($owner)@include('partials.report',['type'=>'artikel','id'=>$article->id,'link'=>true])@endunless
+@else<a class="lg-rep-link" href="{{ route('login') }}">{{ __('Laporkan') }}</a>@endauth</div>
+
+</article>
+<div class="lg-discussion">
+@auth @unless($owner)
+<section class="lg-cbox yellow"><h3>{{ __('Feedback untuk penulis') }}</h3>
+<form method="POST" action="{{ route('komentar',$article) }}">@csrf<input type="hidden" name="feedback" value="1"><textarea class="lg-f" name="body" rows="3" required maxlength="2000" placeholder="{{ __('Apa yang membantu atau perlu diperbaiki?') }}"></textarea><button class="lg-k">{{ __('Kirim feedback') }}</button></form></section>
+@endunless @endauth
+@if($owner&&$feedback->count())<section class="lg-cbox yellow"><h3>{{ __('Feedback pembaca') }}</h3>@foreach($feedback as $f)<p><b>{{ $f->user->name }}</b><br>{{ $f->body }}</p>@endforeach</section>@endif
+</div>
+@if($more->count())<h3 class="lg-more2">{{ __('Artikel lain dari') }} {{ $article->user->name }}</h3>@foreach($more as $a)@include('partials.card',['a'=>$a,'hero'=>$loop->odd])@endforeach @endif
 @endsection
-@section('panel')
-<h3>Komentar</h3>
-@auth @if($article->comments_on)<form method="POST" action="{{ route('komentar',$article) }}">@csrf<textarea class="lg-f" name="body" rows="2" required maxlength="2000" placeholder="Tulis komentar"></textarea><button class="lg-k">Kirim</button></form>@else<p class="text-muted">Komentar dinonaktifkan penulis.</p>@endif
-@else<p><a href="{{ route('login') }}">Masuk</a> untuk berkomentar.</p>@endauth
-<div class="mt-3">@foreach($comments as $c)@include('partials.comment',['c'=>$c,'article'=>$article])@endforeach</div>
-@auth @unless($owner)<h3 class="mt-3">Feedback untuk penulis</h3><p class="small text-muted">Dikirim pribadi, hanya dibaca penulis.</p>
-<form method="POST" action="{{ route('komentar',$article) }}">@csrf<input type="hidden" name="feedback" value="1"><textarea class="lg-f" name="body" rows="3" required maxlength="2000" placeholder="Apa yang membantu atau perlu diperbaiki?"></textarea><button class="lg-o">Kirim feedback</button></form>@endunless @endauth
-@if($owner&&$feedback->count())<h3 class="mt-3">Feedback pembaca</h3>@foreach($feedback as $f)<p><b>{{ $f->user->name }}</b><br>{{ $f->body }}</p>@endforeach @endif
-@endsection
-@push('js')@auth<script>let t;addEventListener('scroll',()=>{clearTimeout(t);t=setTimeout(()=>{const p=Math.round(100*(scrollY+innerHeight)/document.documentElement.scrollHeight);
-fetch('{{ route('progres',$article) }}',{method:'POST',headers:{'X-CSRF-TOKEN':document.querySelector('meta[name=csrf-token]').content,'Content-Type':'application/json'},body:JSON.stringify({progress:p})})},1500)});
-document.querySelector('.lg-main').addEventListener('scroll',e=>{const m=e.target;clearTimeout(t);t=setTimeout(()=>fetch('{{ route('progres',$article) }}',{method:'POST',headers:{'X-CSRF-TOKEN':document.querySelector('meta[name=csrf-token]').content,'Content-Type':'application/json'},body:JSON.stringify({progress:Math.round(100*(m.scrollTop+m.clientHeight)/m.scrollHeight)})}),1500)});</script>@endauth @endpush
+@if(auth()->user()?->setting('bahasa.translate_link',false))
+@push('js')
+<div id="google_translate_element" class="notranslate" translate="no" aria-hidden="true"></div>
+<script>
+/* Terjemahan otomatis di halaman: memakai widget Google Website Translator yang berjalan di browser,
+   jadi tetap bisa dipakai di localhost (berbeda dengan translate.google.com/translate?u=... yang
+   gagal karena Google tidak bisa membuka alamat lokal). */
+(function(){
+ var sw=document.getElementById('lgTrSw'),box=document.getElementById('lgTr');if(!sw||!box)return;
+ var T=box.dataset.lang||'id',KEY='lgTranslate',loaded=false;
+ function lock(){['.lg-top','.lg-side','.lg-footer','.lg-panel','.lg-discussion','.lg-arttop','.lg-actions2','.lg-reportline','.lg-more2','.lg-banner'].forEach(function(q){document.querySelectorAll(q).forEach(function(e){e.classList.add('notranslate');e.setAttribute('translate','no')})})}
+ function setCookie(v){var c='googtrans='+(v?'/auto/'+T:'')+';path=/'+(v?'':';expires=Thu, 01 Jan 1970 00:00:00 GMT');document.cookie=c;
+  if(!v&&location.hostname.indexOf('.')>-1){document.cookie='googtrans=;path=/;domain='+location.hostname+';expires=Thu, 01 Jan 1970 00:00:00 GMT';document.cookie='googtrans=;path=/;domain=.'+location.hostname+';expires=Thu, 01 Jan 1970 00:00:00 GMT'}}
+ function applyTarget(remaining){var select=document.querySelector('#google_translate_element select.goog-te-combo');
+  if(!select||!Array.from(select.options).some(function(o){return o.value===T})){if(remaining>0)setTimeout(function(){applyTarget(remaining-1)},250);return}
+  select.value=T;select.dispatchEvent(new Event('change',{bubbles:true}))}
+ function load(){if(loaded)return;loaded=true;window.lgTrInit=function(){new google.translate.TranslateElement({pageLanguage:'auto',includedLanguages:'id,en',autoDisplay:false},'google_translate_element');applyTarget(20)};
+  var s=document.createElement('script');s.src='https://translate.google.com/translate_a/element.js?cb=lgTrInit';s.async=true;s.onerror=function(){loaded=false;sw.setAttribute('aria-checked','false');try{localStorage.removeItem(KEY)}catch(e){}};document.head.appendChild(s)}
+ function on(){sw.setAttribute('aria-checked','true');try{localStorage.setItem(KEY,'1')}catch(e){}lock();setCookie(true);load();applyTarget(20)}
+ function off(){try{localStorage.removeItem(KEY)}catch(e){}setCookie(false);location.reload()}
+ sw.addEventListener('click',function(){sw.getAttribute('aria-checked')==='true'?off():on()});
+ var saved=false;try{saved=localStorage.getItem(KEY)==='1'}catch(e){}
+ if(saved)on();
+})();
+</script>
+@endpush
+@endif

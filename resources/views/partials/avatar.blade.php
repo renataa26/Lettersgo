@@ -1,1 +1,1 @@
-@if($u->avatarUrl())<img class="lg-av {{ $cls??'' }}" src="{{ $u->avatarUrl() }}" alt="{{ $u->name }}">@else<span class="lg-av {{ $cls??'' }}">{{ $u->initials() }}</span>@endif
+@if($u->avatarUrl())<img class="lg-av {{ $cls??'' }}" src="{{ $u->avatarUrl() }}" alt="" data-initials="{{ $u->initials() }}" onerror="var s=document.createElement('span');s.className=this.className+' v{{ $u->id%2 }}';s.textContent=this.dataset.initials;this.replaceWith(s)">@else<span class="lg-av v{{ $u->id%2 }} {{ $cls??'' }}">{{ $u->initials() }}</span>@endif
