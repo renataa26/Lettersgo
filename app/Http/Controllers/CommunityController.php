@@ -63,9 +63,20 @@ class CommunityController extends Controller
         ]);
     }
 
+    private function availableTopics(?Community $community = null): array
+    {
+        $userTopics = (array)(auth()->user()?->setting('minat.interests', []) ?? []);
+        return collect(array_merge(config('lettersgo.categories'), $userTopics, [$community?->category]))
+            ->map(fn ($topic) => trim((string)$topic))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+    }
+
     public function create()
     {
-        return view('communities.form', ['community' => null, 'cats' => config('lettersgo.categories')]);
+        return view('communities.form', ['community' => null, 'cats' => $this->availableTopics()]);
     }
 
     private function rulesFor(?Community $c = null): array
@@ -73,7 +84,7 @@ class CommunityController extends Controller
         return [
             'name' => ['required', 'max:80', Rule::unique('communities', 'name')->ignore($c?->id)],
             'description' => 'required|max:600',
-            'category' => ['required', Rule::in(config('lettersgo.categories'))],
+            'category' => ['required', Rule::in($this->availableTopics($c))],
             'rules' => 'nullable|max:1500',
             'cover' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:5120',
             'avatar' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:5120',
@@ -124,7 +135,7 @@ class CommunityController extends Controller
     {
         abort_unless($this->isOwner($community), 403);
 
-        return view('communities.form', ['community' => $community, 'cats' => config('lettersgo.categories')]);
+        return view('communities.form', ['community' => $community, 'cats' => $this->availableTopics($community)]);
     }
 
     public function update(Request $r, Community $community)

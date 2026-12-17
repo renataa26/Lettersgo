@@ -3,7 +3,7 @@
 @section('main')<h1>{{ __('Langganan dan penghasilan') }}</h1>
 <div class="lg-grid my-3"><div class="lg-card"><h2>{{ __('Free') }}</h2><p>{{ __('Rp0 per bulan. Baca artikel publik, tulis, dan ikuti penulis.') }}</p><span class="lg-pill">{{ $sub?'Paket sebelumnya':__('Paket aktif') }}</span></div>
 <div class="lg-card lg-plus"><h2>Plus</h2><p>Rp{{ number_format(config('lettersgo.plus_price'),0,',','.') }} {{ __('per bulan. Akses artikel premium dan dukung penulis.') }}</p>
-@if($sub)<span class="lg-pill">{{ __('Aktif sampai') }} {{ $sub->ends_at->format('d/m/Y') }}</span><form method="POST" action="{{ route('plus.batal') }}" class="mt-2" onsubmit="return confirm(@json(__('Batalkan langganan sekarang? Akses Plus akan dihentikan saat ini dan pembayaran tidak dikembalikan.')))">@csrf<button class="lg-o">{{ __('Batalkan langganan') }}</button></form>
+@if($sub)<span class="lg-pill">{{ __('Aktif sampai') }} {{ $sub->ends_at->format('d/m/Y') }}</span>
 @else<a class="lg-k" href="{{ route('pengaturan','pembayaran') }}">Berlangganan Plus</a>@endif</div></div>
 <div class="lg-card"><h3>{{ __('Pembagian uang langganan') }}</h3><div class="progress" style="height:14px"><div class="progress-bar bg-warning" style="width:{{ config('lettersgo.author_share')*100 }}%"></div></div>
 <p class="mb-0"><span class="lg-share-percent">{{ config('lettersgo.author_share')*100 }}%</span>{{ __(' untuk penulis, dibagi menurut jumlah pembaca terdaftar tiap artikel.') }} <span class="lg-share-percent">{{ config('lettersgo.platform_share')*100 }}%</span>{{ __(' biaya platform.') }}</p></div>
@@ -17,10 +17,10 @@
 @section('panel')
 <h3>{{ __('Saldo Anda') }}</h3><h1>Rp{{ number_format($rev['balance'],0,',','.') }}</h1><small>{{ __('Total pendapatan Rp') }}{{ number_format($rev['earned'],0,',','.') }}{{ __(', sudah ditarik Rp') }}{{ number_format($rev['paid'],0,',','.') }}</small>
 <form method="POST" action="{{ route('tarik') }}" class="mt-3">@csrf
-<label>{{ __('Jumlah penarikan') }}<select class="lg-f" name="jumlah" required @disabled($rev['balance'] < config('lettersgo.withdraw_step'))>
+<label>{{ __('Jumlah penarikan') }}<select class="lg-f" name="jumlah" required>
  <option value="">{{ __('Pilih nominal') }}</option>
- @foreach(\App\Support\Payouts::options() as $opt)<option value="{{ $opt }}" @selected((int)old('jumlah')===$opt) @disabled($opt > $rev['balance'])>Rp{{ number_format($opt,0,',','.') }}@if($opt > $rev['balance']) ({{ __('saldo belum cukup') }})@endif</option>@endforeach
-</select></label>
+ @foreach(\App\Support\Payouts::options() as $opt)<option value="{{ $opt }}" @selected((int)old('jumlah')===$opt)>Rp{{ number_format($opt,0,',','.') }}</option>@endforeach
+</select>@if($rev['balance'] < config('lettersgo.withdraw_step'))<small class="text-muted">{{ __('Saldo minimum untuk penarikan adalah Rp') }}{{ number_format(config('lettersgo.withdraw_step'),0,',','.') }}.</small>@endif</label>
 <label>{{ __('Bank / e-wallet') }}<input class="lg-f" name="bank" value="{{ old('bank') }}" required placeholder="{{ __('mis. BCA, GoPay') }}"></label>
 <label>{{ __('Nomor rekening') }}<input class="lg-f" name="rekening" value="{{ old('rekening') }}" required inputmode="numeric"></label><button class="lg-k" @disabled($rev['balance'] < config('lettersgo.withdraw_step'))>{{ __('Tarik saldo') }}</button></form>
 <h3 class="mt-4">{{ __('Riwayat penarikan') }}</h3>

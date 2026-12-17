@@ -18,22 +18,16 @@
 /public/storage
 /storage/*.key
 /storage/pail
+
+# Local-only backups and generated Composer caches
+*.backup
+/storage/composer-cache/
+/storage/composer-home/
+
+# Database dumps can contain private user data
+*.sql
+
 /vendor
 Homestead.json
 Homestead.yaml
 Thumbs.db
-# Environment dan konfigurasi rahasia
-.env.*
-!.env.example
-
-# Database backup
-*.sql
-*.sqlite
-*.sqlite3
-
-# Log dan cache
-/storage/logs/*
-/storage/framework/cache/*
-/storage/framework/sessions/*
-/storage/framework/views/**.backup
-*.backup

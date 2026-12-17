@@ -66,6 +66,16 @@ class Article extends Model
     {
         return $this->hidden_at === null && ($this->status === 'published' || ($this->status === 'scheduled' && $this->publish_at && $this->publish_at->isPast()));
     }
+    /** Fail closed: every non-public access value requires an active Plus subscription. */
+    public function requiresPlus(): bool
+    {
+        return strtolower(trim((string) $this->access)) !== 'public';
+    }
+    /** Full reading is limited to active Plus readers, including when viewing one's own article. */
+    public function canRead(?User $u): bool
+    {
+        return $this->canView($u) && (!$this->requiresPlus() || ($u && $u->hasPlus()));
+    }
     public function canView(?User $u): bool
     {
         if ($u && ($u->id === $this->user_id)) {

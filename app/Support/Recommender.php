@@ -98,14 +98,29 @@ class Recommender
         }
     }
 
+    /** Catat minat bebas sebagai tag agar cocok dengan tag artikel. */
+    public static function trackTag(?User $u, string $event, string $tag): void
+    {
+        if (!$u) {
+            return;
+        }
+        try {
+            self::bootstrap($u);
+            self::bump($u->id, 'tag', mb_strtolower(trim($tag)), self::WEIGHTS[$event] ?? 0);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
     /** Cold start: bangun profil awal dari minat pilihan dan riwayat yang sudah ada. */
     private static function bootstrap(User $u): void
     {
         if (UserInterest::where('user_id', $u->id)->exists()) {
             return;
         }
-        foreach ((array)$u->setting('minat.interests', []) as $c) {
-            self::bump($u->id, 'category', (string)$c, self::WEIGHTS['interest']);
+        foreach ((array)$u->setting('minat.interests', []) as $topic) {
+            $isCategory = in_array($topic, config('lettersgo.categories'), true);
+            self::bump($u->id, $isCategory ? 'category' : 'tag', $isCategory ? (string)$topic : mb_strtolower((string)$topic), self::WEIGHTS['interest']);
         }
         foreach (Read::where('user_id', $u->id)->with('article')->get() as $r) {
             if ($r->article) {
@@ -138,9 +153,15 @@ class Recommender
                 $tag[$r->topic] = $s;
             }
         }
-        // Kategori favorit yang dipilih sendiri tidak boleh hilang sepenuhnya.
-        foreach ((array)$u->setting('minat.interests', []) as $c) {
-            $cat[$c] = max($cat[$c] ?? 0, 2.0);
+        // Minat pilihan selalu dipertahankan; kategori sistem dipetakan ke kategori,
+        // sedangkan topik buatan pengguna dicocokkan dengan tag artikel.
+        foreach ((array)$u->setting('minat.interests', []) as $topic) {
+            if (in_array($topic, config('lettersgo.categories'), true)) {
+                $cat[$topic] = max($cat[$topic] ?? 0, 2.0);
+            } else {
+                $key = mb_strtolower((string)$topic);
+                $tag[$key] = max($tag[$key] ?? 0, 2.0);
+            }
         }
 
         return ['category' => self::normalize($cat), 'tag' => self::normalize($tag)];

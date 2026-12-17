@@ -96,7 +96,14 @@ class User extends Authenticatable implements MustVerifyEmail
     }
     public function hasPlus(): bool
     {
-        return $this->subscriptions()->where('status', 'active')->where('ends_at', '>', now())->exists();
+        $now = now();
+
+        return $this->subscriptions()
+            ->where('plan', 'plus')
+            ->where('status', 'active')
+            ->where('started_at', '<=', $now)
+            ->where('ends_at', '>', $now)
+            ->exists();
     }
     public function hasBlocked(User $u): bool
     {

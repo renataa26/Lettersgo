@@ -21,7 +21,7 @@ class SettingsController extends Controller
             $d['sessions'] = config('session.driver') === 'database' ? DB::table('sessions')->where('user_id', $u->id)->orderByDesc('last_activity')->get() : collect();
         }
         if ($menu === 'pembayaran') {
-            $d += ['sub' => $u->subscriptions()->where('status', 'active')->where('ends_at', '>', now())->latest('ends_at')->first(),'payments' => $u->payments()->latest()->get(),'pending' => $u->payments()->where('status', 'pending')->exists()];
+            $d += ['sub' => $u->subscriptions()->where('plan', 'plus')->where('status', 'active')->where('started_at', '<=', now())->where('ends_at', '>', now())->latest('ends_at')->first(),'payments' => $u->payments()->latest()->get(),'pending' => $u->payments()->where('status', 'pending')->exists()];
         }
         if ($menu === 'minat') {
             $d['cats'] = config('lettersgo.categories');
@@ -52,10 +52,25 @@ class SettingsController extends Controller
                 foreach (['like','comment','follow','new_article','subscription','community','sound','web','email'] as $k) {
                     $d[$k] = $r->has('all') ? $r->boolean('all') : $r->boolean($k);
                 } break;
-            case 'minat': $d = ['interests' => array_values(array_intersect((array)$r->input('interests', []), config('lettersgo.categories')))];
-                // Kategori yang baru dipilih menaikkan skor minat secara eksplisit.
-                foreach (array_diff($d['interests'], (array)$u->setting('minat.interests', [])) as $newCat) {
-                    Recommender::trackCategory($u, 'interest', $newCat);
+            case 'minat':
+                $input = $r->validate([
+                    'interests' => 'nullable|array|max:40',
+                    'interests.*' => 'required|string|max:40',
+                ]);
+                $interests = collect($input['interests'] ?? [])
+                    ->map(fn ($topic) => \Illuminate\Support\Str::squish(strip_tags($topic)))
+                    ->filter()
+                    ->unique(fn ($topic) => mb_strtolower($topic))
+                    ->take(40)
+                    ->values()
+                    ->all();
+                $d = ['interests' => $interests];
+                foreach (array_diff($interests, (array)$u->setting('minat.interests', [])) as $topic) {
+                    if (in_array($topic, config('lettersgo.categories'), true)) {
+                        Recommender::trackCategory($u, 'interest', $topic);
+                    } else {
+                        Recommender::trackTag($u, 'interest', $topic);
+                    }
                 }
                 break;
             case 'bahasa': $d = $r->validate(['language' => 'required|in:id,en']);

@@ -12,12 +12,7 @@ class SubscriptionController extends Controller
     public function index()
     {
         $u = auth()->user();
-        return view('subscription', ['sub' => $u->subscriptions()->where('status', 'active')->where('ends_at', '>', now())->latest('ends_at')->first(),'rev' => Revenue::forAuthor($u),'payouts' => $u->payouts()->latest()->take(10)->get()]);
-    }
-    public function cancel()
-    {
-        auth()->user()->subscriptions()->where('status', 'active')->where('ends_at', '>', now())->update(['status' => 'canceled']);
-        return back()->with('ok', __('Langganan dibatalkan. Akses Plus dihentikan saat ini. Pembayaran tidak dikembalikan.'));
+        return view('subscription', ['sub' => $u->subscriptions()->where('plan', 'plus')->where('status', 'active')->where('started_at', '<=', now())->where('ends_at', '>', now())->latest('ends_at')->first(),'rev' => Revenue::forAuthor($u),'payouts' => $u->payouts()->latest()->take(10)->get()]);
     }
     public function withdraw(Request $r)
     {

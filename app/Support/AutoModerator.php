@@ -3,7 +3,9 @@
 namespace App\Support;
 
 use App\Models\{Activity,Article,Comment,ModerationLog,Payment,Read,Report,User};
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Moderasi sepenuhnya oleh sistem, dengan pengaman supaya kesalahan tidak berakibat fatal.
@@ -33,6 +35,23 @@ class AutoModerator
     public const FLAG = 50;
     public const HIDE_HOURS = 72;
     public const REPORTS_NEEDED = 3;
+
+    /** Keep failures in best-effort maintenance from escaping into a web response. */
+    private static function reportSafely(\Throwable $e): void
+    {
+        try {
+            report($e);
+        } catch (\Throwable) {
+            // Logging can fail too (for example when the disk is full).
+        }
+    }
+
+    private static function hasRoomForSweep(): bool
+    {
+        $free = @disk_free_space(base_path());
+
+        return $free === false || $free >= 64 * 1024 * 1024;
+    }
 
     /** Istilah topik berisiko (spam judi/pinjol/porno/dll). Satu istilah saja tidak cukup untuk memblokir. */
     private const TOPIC = ['judi online','slot gacor','situs slot','agen slot','bandar togel','togel online','link alternatif','maxwin','pinjol',
@@ -219,7 +238,7 @@ class AutoModerator
             }
             $a->update($upd);
         } catch (\Throwable $e) {
-            report($e);
+            self::reportSafely($e);
         }
 
         return null;
@@ -252,7 +271,7 @@ class AutoModerator
                 ModerationLog::record('comment', $c->id, 'flag', self::why($scan['reasons']), $scan['score']);
             }
         } catch (\Throwable $e) {
-            report($e);
+            self::reportSafely($e);
         }
 
         return null;
@@ -290,7 +309,7 @@ class AutoModerator
                 : __('Komentarmu disembunyikan sementara selama :h jam karena banyak laporan. Sistem akan memeriksanya ulang dan memulihkannya jika tidak ada pelanggaran.', ['h' => self::HIDE_HOURS]);
             self::tell($subject->user_id, $msg, $subject instanceof Article ? $subject->id : $subject->article_id);
         } catch (\Throwable $e) {
-            report($e);
+            self::reportSafely($e);
         }
     }
 
@@ -299,11 +318,15 @@ class AutoModerator
     /** Dijalankan tiap ±5 menit (scheduler) atau secara malas setelah respons beranda dikirim. */
     public static function sweep(): void
     {
+        if (!self::hasRoomForSweep()) {
+            return;
+        }
+
         foreach (['restoreExpired', 'syncPayments', 'autoFeature'] as $job) {
             try {
                 self::$job();
             } catch (\Throwable $e) {
-                report($e);
+                self::reportSafely($e);
             }
         }
     }
@@ -311,12 +334,16 @@ class AutoModerator
     public static function sweepLater(): void
     {
         app()->terminating(function () {
+            if (!self::hasRoomForSweep()) {
+                return;
+            }
+
             try {
                 if (Cache::add('lg:sweep', 1, 300)) {
                     self::sweep();
                 }
             } catch (\Throwable $e) {
-                report($e);
+                self::reportSafely($e);
             }
         });
     }
@@ -354,8 +381,17 @@ class AutoModerator
             ->each(function ($p) {
                 try {
                     $p->syncGateway();
+                } catch (ConnectionException $e) {
+                    // Gangguan DNS/jaringan Midtrans bersifat sementara. Pertahankan status
+                    // pembayaran dan hentikan batch agar setiap pembayaran tidak timeout.
+                    Log::warning('Sinkronisasi pembayaran Midtrans ditunda karena koneksi gagal.', [
+                        'payment_id' => $p->id,
+                        'message' => $e->getMessage(),
+                    ]);
+
+                    return false;
                 } catch (\Throwable $e) {
-                    report($e);
+                    self::reportSafely($e);
                 }
             });
     }

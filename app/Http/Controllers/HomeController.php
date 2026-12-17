@@ -11,11 +11,13 @@ class HomeController extends Controller
 {
     public function index(Request $r)
     {
+        // Status opening dipisah per host:port agar sesi dari alamat lain tidak melewatinya.
+        $introKey = 'intro_done_' . sha1($r->getHttpHost());
         // Tampilkan opening sekali per sesi sebelum masuk ke beranda.
         if ($r->boolean('lewati')) {
-            session(['intro_done' => true]);
+            session([$introKey => true]);
         }
-        if (!session()->has('intro_done') && !$r->query()) {
+        if (!session()->has($introKey) && !$r->query()) {
             return redirect()->route('intro');
         }
 
@@ -34,6 +36,7 @@ class HomeController extends Controller
         $mutedIds = $u ? $u->mutes()->pluck('users.id')->all() : [];
         $homeVisible = fn ($query) => $u ? $query->whereNotIn('articles.user_id', $mutedIds) : $query;
         $ints = $u ? array_values(array_filter((array)$u->setting('minat.interests', []))) : [];
+        $cats = array_values(array_unique(array_merge(config('lettersgo.categories'), $ints)));
 
         $recMeta = [];
         if ($tab === 'saved' && !$searching) {
@@ -84,7 +87,7 @@ class HomeController extends Controller
           ->sortBy(fn ($s) => in_array($s->id, $fol) ? 1 : 0)->take(3)->values();
 
         return view('home', ['feed' => $feed,'authors' => $authors,'staff' => $staff,'trending' => $trending,'who' => $who,'fol' => $fol,'ints' => $ints,'recMeta' => $recMeta,
-         'tab' => $tab,'searching' => $searching,'q' => $q,'cat' => $cat,'cats' => config('lettersgo.categories'),
+         'tab' => $tab,'searching' => $searching,'q' => $q,'cat' => $cat,'cats' => $cats,
          'savedCount' => $u ? $homeVisible($u->saves()->visibleTo($u))->count() : 0]);
     }
 }

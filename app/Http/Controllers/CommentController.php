@@ -15,7 +15,7 @@ class CommentController extends Controller
     public function index(Article $article)
     {
         $u = auth()->user();
-        abort_unless($article->canView($u), 404);
+        abort_unless($article->canRead($u), 404);
         $article->load('user');
         $comments = $article->comments()
             ->whereNull('hidden_at')->where('is_feedback', false)->whereNull('parent_id')
@@ -30,14 +30,14 @@ class CommentController extends Controller
     public function like(Comment $comment)
     {
         $u = auth()->user();
-        abort_unless($comment->article->canView($u) && !$comment->hidden_at && !$comment->is_feedback, 404);
+        abort_unless($comment->article->canRead($u) && !$comment->hidden_at && !$comment->is_feedback, 404);
         $comment->likers()->toggle($u->id);
         return redirect(route('komentar.halaman', $comment->article_id).'#c'.$comment->id);
     }
     public function store(Request $r, Article $article)
     {
         $u = auth()->user();
-        abort_unless($article->canView($u), 404);
+        abort_unless($article->canRead($u), 404);
         $d = $r->validate(['body' => 'required|max:2000','parent_id' => 'nullable|integer','feedback' => 'nullable|boolean']);
         abort_if($article->user->hasBlocked($u), 403, __('Penulis memblokir akunmu'));
         $fb = $r->boolean('feedback');

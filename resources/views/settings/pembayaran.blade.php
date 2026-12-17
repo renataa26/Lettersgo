@@ -16,12 +16,6 @@
             <b>{{ $sub->ends_at->format('d M Y') }}</b>.
         </p>
 
-        <form method="POST"
-              action="{{ route('plus.batal') }}"
-              onsubmit="return confirm(@json(__('Batalkan langganan sekarang? Akses Plus akan dihentikan saat ini dan pembayaran tidak dikembalikan.')))">
-            @csrf
-            <button class="lg-o">{{ __('Batalkan langganan') }}</button>
-        </form>
     @else
         <span class="lg-pill">{{ __('Free') }}</span>
     @endif

@@ -44,11 +44,12 @@ class ArticleController extends Controller
         $article->load('user');
 
         $isOwner = $user && $user->id === $article->user_id;
-        $isPremiumLocked = $article->access === 'premium'
-            && !(
-                $isOwner
-                || ($user && $user->hasPlus())
-            );
+        $isPremiumLocked = $article->requiresPlus() && !$article->canRead($user);
+
+        if ($isPremiumLocked) {
+            // Jangan kirim cuplikan isi Premium kepada pengguna tanpa Plus.
+            $article->setAttribute('body', '');
+        }
 
         // Tambahkan jumlah tayangan satu kali per sesi untuk artikel ini.
         $viewSessionKey = "v{$article->id}";
@@ -72,7 +73,7 @@ class ArticleController extends Controller
             }
         }
 
-        return view('article.show', [
+        return response()->view('article.show', [
             'article' => $article,
             'locked' => $isPremiumLocked,
             'owner' => $isOwner,
@@ -117,7 +118,21 @@ class ArticleController extends Controller
                 ->latest('articles.id')
                 ->take(3)
                 ->get(),
-        ]);
+        ])->header('Cache-Control', 'private, no-store, no-cache, must-revalidate')
+            ->header('Pragma', 'no-cache')
+            ->header('Expires', '0');
+    }
+
+    /** Topik yang boleh dipakai artikel: kategori bawaan dan minat pilihan pengguna. */
+    private function availableTopics(?Article $article = null): array
+    {
+        $userTopics = (array)(auth()->user()?->setting('minat.interests', []) ?? []);
+        return collect(array_merge(config('lettersgo.categories'), $userTopics, [$article?->category]))
+            ->map(fn ($topic) => trim((string)$topic))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
     }
 
     /** Menampilkan formulir untuk membuat artikel baru. */
@@ -125,7 +140,7 @@ class ArticleController extends Controller
     {
         return view('article.form', [
             'article' => new Article(),
-            'cats' => config('lettersgo.categories'),
+            'cats' => $this->availableTopics(),
         ]);
     }
 
@@ -136,7 +151,7 @@ class ArticleController extends Controller
 
         return view('article.form', [
             'article' => $article,
-            'cats' => config('lettersgo.categories'),
+            'cats' => $this->availableTopics($article),
         ]);
     }
 
@@ -165,8 +180,10 @@ class ArticleController extends Controller
             'subtitle' => 'nullable|max:250',
             'body' => 'required',
             'category' => [
-                'required',
-                Rule::in(config('lettersgo.categories')),
+                'nullable',
+                'string',
+                'max:40',
+                Rule::in($this->availableTopics($article)),
             ],
             'tags' => 'nullable|max:2000',
             'access' => 'required|in:public,premium',
@@ -212,7 +229,7 @@ class ArticleController extends Controller
             'title' => $data['title'],
             'subtitle' => $data['subtitle'] ?? null,
             'body' => $cleanBody,
-            'category' => $data['category'],
+            'category' => $data['category'] ?? '',
             'access' => $data['access'],
             'comments_on' => $request->boolean('comments_on'),
             'tags' => $tags,
@@ -299,7 +316,7 @@ class ArticleController extends Controller
             ? Article::findOrFail($data['id'])
             : new Article([
                 'user_id' => auth()->id(),
-                'category' => config('lettersgo.categories')[0],
+                'category' => '',
                 'status' => 'draft',
             ]);
 
@@ -356,7 +373,7 @@ class ArticleController extends Controller
     {
         $user = auth()->user();
 
-        abort_unless($article->canView($user), 404);
+        abort_unless($article->canRead($user), 404);
 
         $result = $user->likes()->toggle($article->id);
 
@@ -376,7 +393,7 @@ class ArticleController extends Controller
     {
         $user = auth()->user();
 
-        abort_unless($article->canView($user), 404);
+        abort_unless($article->canRead($user), 404);
 
         $result = $user->saves()->toggle($article->id);
 

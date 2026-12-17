@@ -10,7 +10,7 @@ class Revenue
     /**
      * Pendapatan penulis per bulan, dirinci per artikel.
      *
-     * Dana penulis bulan itu = pelanggan Plus aktif x harga x 70%.
+     * Dana penulis bulan itu = total harga langganan yang dimulai bulan itu x porsi penulis.
      * Pendapatan satu artikel = dana penulis x (pembaca artikel itu / total pembaca bulan itu).
      * Saldo penulis = jumlah seluruh pendapatan artikel di semua bulan dikurangi penarikan.
      *
@@ -29,12 +29,12 @@ class Revenue
             while ($m->lte(now())) {
                 $s = $m->copy();
                 $e = $m->copy()->endOfMonth();
-                $subs = Subscription::where('started_at', '<=', $e)->where('ends_at', '>=', $s)->count();
+                $paidIn = (int) Subscription::whereBetween('started_at', [$s, $e])->sum('price');
                 $reads = Read::whereBetween('created_at', [$s, $e])
                     ->when($premiumIds !== null, fn ($q) => $q->whereIn('article_id', $premiumIds))
                     ->selectRaw('article_id, count(*) as c')->groupBy('article_id')->pluck('c', 'article_id')->all();
                 $total = array_sum($reads);
-                $pool = (int)($subs * config('lettersgo.plus_price') * config('lettersgo.author_share'));
+                $pool = (int) ($paidIn * config('lettersgo.author_share'));
                 $items = [];
                 $sum = 0;
                 foreach ($titles as $id => $title) {

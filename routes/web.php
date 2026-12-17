@@ -145,7 +145,6 @@ Route::middleware(SetLocale::class)->group(function () {
 
         // Langganan dan penarikan saldo.
         Route::get('/langganan', [SubscriptionController::class, 'index'])->name('langganan');
-        Route::post('/langganan/batal', [SubscriptionController::class, 'cancel'])->name('plus.batal');
         Route::post('/tarik-saldo', [SubscriptionController::class, 'withdraw'])->name('tarik');
 
         // Pengaturan akun, keamanan, data pribadi, dan masukan pengguna.
@@ -163,9 +162,6 @@ Route::middleware(SetLocale::class)->group(function () {
             ->name('akun.nonaktif');
         Route::delete('/pengaturan/akun', [SettingsController::class, 'destroy'])->name('akun.hapus');
         Route::get('/pengaturan-data/unduh', [SettingsController::class, 'export'])->name('data.unduh');
-        Route::post('/umpan-balik', [SettingsController::class, 'feedback'])
-            ->middleware('throttle:15,1')
-            ->name('umpan.kirim');
 
         // Verifikasi alamat email melalui tautan bertanda tangan (signed URL).
         Route::get('/verifikasi/{id}/{hash}', function (EmailVerificationRequest $request) {
@@ -173,6 +169,9 @@ Route::middleware(SetLocale::class)->group(function () {
 
             return redirect()->route('pengaturan', 'akun')->with('ok', 'Email terverifikasi');
         })->middleware('signed')->name('verification.verify');
+        Route::post('/umpan-balik', [SettingsController::class, 'feedback'])
+            ->middleware('throttle:15,1')
+            ->name('umpan.kirim');
 
         // Pembayaran dan bukti transaksi.
         Route::post('/pembayaran/midtrans', [PaymentController::class, 'checkout'])

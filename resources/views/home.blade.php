@@ -50,7 +50,7 @@ html[data-theme="light"] body.lg-home.feed-for-you .lg-main article.lg-art .lg-f
 @if($trending->count())
 <section class="lg-sec"><h4 class="lg-sh">@include('partials.icon',['ic'=>'trend','sz'=>20]){{ __('Trending on lettersgo') }}</h4>
  @foreach($trending as $i=>$p)
- <div class="lg-tr"><span class="no">{{ str_pad($i+1,2,'0',STR_PAD_LEFT) }}</span>
+ <div class="lg-trending-row"><span class="no">{{ str_pad($i+1,2,'0',STR_PAD_LEFT) }}</span>
   <div><div class="by"><a href="{{ route('profil.show',$p->user) }}">{{ $p->user->name }}</a> <span>{{ __('in') }}</span> <a href="{{ route('home',['kategori'=>$p->category]) }}">{{ __($p->category) }}</a></div>
   <h5><a href="{{ route('artikel',$p) }}">{{ $p->title }}</a></h5></div></div>
  @endforeach
@@ -58,7 +58,7 @@ html[data-theme="light"] body.lg-home.feed-for-you .lg-main article.lg-art .lg-f
 @endif
 
 <section class="lg-sec"><h4 class="lg-sh">{{ __('Recommended topics') }}</h4>
- <div class="lg-topics">@foreach($cats as $c)<a class="lg-topic {{ $cat===$c?'on':'' }}" href="{{ route('home',['kategori'=>$c]) }}">{{ __($c) }}</a>@endforeach</div>
+ <div class="lg-topics">@foreach($cats as $c)<a class="lg-topic {{ $cat===$c?'on':'' }}" href="{{ in_array($c,config('lettersgo.categories'),true)?route('home',['kategori'=>$c]):route('home',['q'=>$c]) }}">{{ in_array($c,config('lettersgo.categories'),true)?__($c):$c }}</a>@endforeach</div>
 </section>
 
 @if($who->count())

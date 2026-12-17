@@ -4,7 +4,7 @@
 @section('hero')
 <div class="lg-edtop">
  <div class="crumb"><a href="{{ route('profil') }}">&lsaquo; {{ __('Artikel saya') }}</a><span>/</span><b>{{ $article->exists?__('Ubah artikel'):__('Tulis artikel') }}</b><span class="st">{{ $article->exists&&$article->status==='published'?__('Terbit'):__('Draf') }}</span><span class="lg-pill" id="sv" hidden></span></div>
- <div class="btns"><button type="button" class="lg-o" id="previewBtn">{{ __('Pratinjau') }}</button><button type="submit" form="f" name="aksi" value="draft" class="lg-o">{{ __('Simpan draf') }}</button><button type="submit" form="f" name="aksi" value="publish" class="lg-k">{{ __('Terbitkan') }} &rarr;</button></div>
+ <div class="btns"><button type="submit" form="f" name="aksi" value="draft" class="lg-o">{{ __('Simpan draf') }}</button><button type="submit" form="f" name="aksi" value="publish" class="lg-k">{{ __('Terbitkan') }} &rarr;</button></div>
 </div>
 @endsection
 @section('main')
@@ -22,13 +22,12 @@
  <div class="lg-inline-image-actions" id="inlineImageActions" hidden><button type="button" class="lg-o" id="replaceInlineImage">{{ __('Ganti gambar') }}</button><button type="button" class="lg-o" id="removeInlineImage">{{ __('Hapus gambar') }}</button></div>
 <div class="lg-efoot"><span id="wc"></span><span>&middot;</span><span id="rt"></span></div>
 </div></form>
-<div class="lg-preview-overlay" id="previewOverlay" hidden><section class="lg-preview-dialog" role="dialog" aria-modal="true" aria-labelledby="previewHeading"><div class="lg-preview-head"><b id="previewHeading">{{ __('Pratinjau cerita') }}</b><button type="button" id="closePreview" aria-label="{{ __('Tutup pratinjau') }}">&times;</button></div><span class="lg-preview-cat">{{ __('Cerita personal') }}</span><h1 id="previewTitle"></h1><p id="previewSubtitle"></p><div id="previewBody" class="lg-preview-content"></div></section></div>
 @endsection
 @section('panel')
 <div class="lg-setcard">
  <h3><span class="ic"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="1.6" fill="currentColor"/><circle cx="15" cy="12" r="1.6" fill="currentColor"/><circle cx="8" cy="17" r="1.6" fill="currentColor"/></svg></span>{{ __('Pengaturan artikel') }}</h3>
  <p class="lg-setdesc">{{ __('Siapkan cerita untuk pembaca.') }}</p><div class="sec">{{ __('Detail artikel') }}</div>
- <label>{{ __('Kategori') }}<select class="lg-f" name="category" form="f">@foreach($cats as $c)<option value="{{ $c }}" @selected(old('category',$article->category)===$c)>{{ __($c) }}</option>@endforeach</select></label>
+ <label>{{ __('Kategori') }}<select class="lg-f" name="category" form="f"><option value="" @selected(old('category',$article->category ?? '')==='')>{{ __('Tanpa topik (opsional)') }}</option>@foreach($cats as $c)<option value="{{ $c }}" @selected(old('category',$article->category ?? '')===$c)>{{ __($c) }}</option>@endforeach</select></label>
  <label>{{ __('Tag') }}<input class="lg-f" name="tags" form="f" autocomplete="off" placeholder="{{ __('Tambahkan tag cerita...') }}" value="{{ old('tags',implode(' ',$article->tags??[])) }}"><small class="lg-help">{{ __('Tekan enter setiap ingin menambah tag.') }}</small></label>
  <hr><div class="sec">{{ __('Akses & diskusi') }}</div>
  <label>{{ __('Siapa yang bisa membaca?') }}<select class="lg-f" name="access" form="f"><option value="public" @selected(old('access',$article->access)==='public')>{{ __('Publik') }}</option><option value="premium" @selected(old('access',$article->access)==='premium')>{{ __('Premium (Plus)') }}</option></select></label>
@@ -58,16 +57,11 @@ $('#tools').addEventListener('click',e=>{const b=e.target.closest('[data-cmd]');
 $('#startWriting').onclick=()=>ed.focus();
 document.addEventListener('selectionchange',sync);ed.addEventListener('keyup',sync);ed.addEventListener('mouseup',sync);
 const rt=()=>{const content=ed.innerText.trim(),w=content.split(/\s+/).filter(Boolean).length;$('#wc').textContent=w+' '+@json(__('kata'));$('#rt').textContent=Math.max(1,Math.ceil(w/200))+' '+@json(__('menit baca'));$('.lg-edstart').hidden=!!(content||ed.querySelector('img'))};rt();
-const previewOverlay=$('#previewOverlay'),previewBody=$('#previewBody');
 const inlineImageActions=$('#inlineImageActions');let selectedInlineImage=null;
 function placeInlineImageActions(){if(!selectedInlineImage||!ed.contains(selectedInlineImage)){inlineImageActions.hidden=true;selectedInlineImage=null;return}const r=selectedInlineImage.getBoundingClientRect();inlineImageActions.style.left=Math.max(8,Math.min(r.left,innerWidth-inlineImageActions.offsetWidth-8))+'px';inlineImageActions.style.top=Math.max(8,Math.min(r.bottom+8,innerHeight-inlineImageActions.offsetHeight-8))+'px'}
 ed.addEventListener('click',e=>{const im=e.target.closest('img');if(im&&ed.contains(im)){selectedInlineImage=im;inlineImageActions.hidden=false;placeInlineImageActions()}else if(!inlineImageActions.contains(e.target)){inlineImageActions.hidden=true;selectedInlineImage=null}});
 addEventListener('scroll',placeInlineImageActions,true);addEventListener('resize',placeInlineImageActions);
 $('#replaceInlineImage').onclick=()=>$('#img').click();$('#removeInlineImage').onclick=()=>{if(selectedInlineImage&&ed.contains(selectedInlineImage)){selectedInlineImage.remove();selectedInlineImage=null;inlineImageActions.hidden=true;auto()}};
-function closePreview(){previewOverlay.hidden=true;document.body.style.overflow='';$('#previewBtn').focus()}
-$('#previewBtn').onclick=()=>{const d=new DOMParser().parseFromString(ed.innerHTML,'text/html');d.querySelectorAll('script,style,iframe,object,embed,link').forEach(n=>n.remove());d.querySelectorAll('*').forEach(n=>Array.from(n.attributes).forEach(a=>{if(/^on/i.test(a.name)||(['href','src','xlink:href'].includes(a.name.toLowerCase())&&/^\s*javascript:/i.test(a.value)))n.removeAttribute(a.name)}));$('#previewTitle').textContent=$('[name=title]').value||@json(__('Tanpa judul'));$('#previewSubtitle').textContent=$('[name=subtitle]').value;$('#previewSubtitle').hidden=!$('[name=subtitle]').value;previewBody.innerHTML=d.body.innerHTML;previewOverlay.hidden=false;document.body.style.overflow='hidden';$('#closePreview').focus()};
-$('#closePreview').onclick=closePreview;previewOverlay.onclick=e=>{if(e.target===previewOverlay)closePreview()};
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!previewOverlay.hidden)closePreview()});
 $('#settingsFocus').onclick=()=>document.querySelector('.lg-setcard')?.scrollIntoView({behavior:'smooth',block:'nearest'});
 let coverUrl=null,coverDirty=false,coverRemoved=false,hasSavedCover={{ $article->cover?'true':'false' }},savedCoverUrl=@json($article->coverUrl());
 $('#coverBtn').onclick=()=>$('#coverIn').click();

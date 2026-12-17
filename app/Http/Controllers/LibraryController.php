@@ -24,7 +24,7 @@ class LibraryController extends Controller
     }
     public function toggle(Koleksi $koleksi, Article $article)
     {
-        abort_unless($koleksi->user_id === auth()->id() && $article->canView(auth()->user()), 403);
+        abort_unless($koleksi->user_id === auth()->id() && $article->canRead(auth()->user()), 403);
         $koleksi->articles()->toggle($article->id);
         return back()->with('ok', 'Koleksi diperbarui');
     }

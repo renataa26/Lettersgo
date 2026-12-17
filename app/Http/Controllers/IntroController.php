@@ -14,7 +14,7 @@ class IntroController extends Controller
 
     public function start(Request $r)
     {
-        $r->session()->put('intro_done', true);
+        $r->session()->put('intro_done_' . sha1($r->getHttpHost()), true);
 
         return redirect()->route('home');
     }
